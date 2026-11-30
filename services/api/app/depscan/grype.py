@@ -74,13 +74,16 @@ def _references(vulnerability: dict[str, Any]) -> list[str]:
     return refs
 
 
-def scan_grype(repo_root: Path) -> list[VulnFinding] | None:
+def scan_grype(
+    repo_root: Path, *, tmpdir: Path | None = None
+) -> list[VulnFinding] | None:
     """Run Grype against a cloned repository and return normalized findings.
 
     Syft populates OSPMAE's dependency inventory. Grype refreshes vulnerability
     metadata for matching package versions. If Grype is disabled or unavailable,
     dependency discovery remains a best-effort operation and this returns no
-    findings.
+    findings. With ``tmpdir`` Grype keeps its temporary files (the archives it
+    unpacks, a vulnerability database download) there.
     """
 
     if not bool(getattr(settings, "grype_enabled", False)):
@@ -103,7 +106,7 @@ def scan_grype(repo_root: Path) -> list[VulnFinding] | None:
         text=True,
         check=False,
         timeout=_scan_timeout_seconds(),
-        env=scanner_env(),
+        env=scanner_env(tmpdir),
         cwd=SCANNER_CWD,
     )
     if proc.returncode != 0:

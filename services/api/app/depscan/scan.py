@@ -3,8 +3,10 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
@@ -243,8 +245,14 @@ _SCANNER_ENV_PREFIXES = ("SYFT_", "GRYPE_")
 SCANNER_CWD = "/"
 
 
-def scanner_env() -> dict[str, str]:
-    """A fixed environment for syft and grype, not the worker's full env."""
+def scanner_env(tmpdir: Path | None = None) -> dict[str, str]:
+    """A fixed environment for syft and grype, not the worker's full env.
+
+    With ``tmpdir`` the scanner keeps its temporary files (archives it
+    unpacks, a database download) there rather than in the shared temporary
+    directory, so the scan that owns the directory removes them even when the
+    scanner itself is killed at its time limit and cannot.
+    """
 
     env = {
         name: value
@@ -254,7 +262,58 @@ def scanner_env() -> dict[str, str]:
     env["PATH"] = os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")
     env["LC_ALL"] = "C"
     env.setdefault("HOME", "/tmp")
+    if tmpdir is not None:
+        env["TMPDIR"] = str(tmpdir)
     return env
+
+
+# Every directory a scan makes in the temporary directory starts with one of
+# these: the clone, and the scanners' own temporary files.
+REPO_DIR_PREFIX = "ospmae_repo_"
+SCANNER_TMP_PREFIX = "ospmae_scan_tmp_"
+SCAN_DIR_PREFIXES = (REPO_DIR_PREFIX, SCANNER_TMP_PREFIX)
+
+
+def make_scanner_tmpdir() -> Path:
+    """A fresh directory for one scan's scanner temporary files."""
+
+    return Path(tempfile.mkdtemp(prefix=SCANNER_TMP_PREFIX))
+
+
+def remove_stale_scan_dirs(
+    older_than_seconds: float, *, now: float | None = None
+) -> int:
+    """Remove scan directories no running scan can still be using.
+
+    A scan removes its own directories when it finishes, fails or is told to
+    stop. One whose process is killed outright (the task's hard time limit,
+    the container's memory limit) cannot, and its clone stays behind in the
+    worker's temporary directory for good. No scan outlives its hard time
+    limit, so a directory last changed longer ago than that belongs to none.
+    Returns how many directories were removed.
+    """
+
+    cutoff = (time.time() if now is None else now) - older_than_seconds
+    root = Path(tempfile.gettempdir())
+    removed = 0
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return 0
+    for entry in entries:
+        if not entry.name.startswith(SCAN_DIR_PREFIXES):
+            continue
+        try:
+            info = entry.lstat()
+        except OSError:
+            continue
+        # Only real directories a scan made; a link is never followed.
+        if not stat.S_ISDIR(info.st_mode) or info.st_mtime > cutoff:
+            continue
+        shutil.rmtree(entry, ignore_errors=True)
+        if not entry.exists():
+            removed += 1
+    return removed
 
 
 # Commands run with these fixed flags; http.followRedirects=off keeps the
@@ -408,7 +467,7 @@ def clone_repo(
     env = _git_env()
     if credential is not None:
         env.update(git_auth_env(credential, clone_url))
-    tmpdir = Path(tempfile.mkdtemp(prefix="ospmae_repo_"))
+    tmpdir = Path(tempfile.mkdtemp(prefix=REPO_DIR_PREFIX))
     try:
         timeout = int(
             getattr(settings, "dependency_discovery_clone_timeout_seconds", 180) or 180

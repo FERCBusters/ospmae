@@ -6,13 +6,19 @@ covers them.
 
 from __future__ import annotations
 
+import os
+import tempfile
+import time
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
+from app.core.config import settings
 from app.db.models import AuditLog, Notification
 from app.db.session import SessionLocal
+from app.depscan.scan import remove_stale_scan_dirs
 from app.services import notifications
-from app.tasks.maintenance import sweep_expired_rows
+from app.tasks.maintenance import sweep_expired_rows, sweep_stale_scan_directories
 from mosp.core.datetime_utils import utc_now_naive
 
 from tests.conftest import auth_client
@@ -184,3 +190,80 @@ def test_release_feeds_poll_nothing_while_switched_off(monkeypatch):
 
     monkeypatch.setattr(settings, "feature_release_feed", False)
     assert rf.poll_release_feeds()["enabled"] is False
+
+
+@pytest.fixture()
+def worker_tmp(monkeypatch, tmp_path):
+    """The worker's temporary directory, as scans and the sweep see it."""
+    root = tmp_path / "worker-tmp"
+    root.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(root))
+    return root
+
+
+def _scan_dir(root: Path, name: str, *, age: float) -> Path:
+    path = root / name
+    path.mkdir()
+    (path / ".git").mkdir()
+    (path / "package-lock.json").write_text("{}")
+    when = time.time() - age
+    os.utime(path, (when, when))
+    return path
+
+
+def test_the_sweep_removes_only_scan_directories_past_any_scans_limit(worker_tmp):
+    hour = 3600
+    killed_clone = _scan_dir(worker_tmp, "ospmae_repo_abandoned", age=2 * hour)
+    killed_scratch = _scan_dir(worker_tmp, "ospmae_scan_tmp_abandoned", age=2 * hour)
+    running_clone = _scan_dir(worker_tmp, "ospmae_repo_running", age=60)
+    running_scratch = _scan_dir(worker_tmp, "ospmae_scan_tmp_running", age=60)
+    unrelated = _scan_dir(worker_tmp, "someone_elses_dir", age=2 * hour)
+    # A file, and a link to an old directory outside, under a scan's prefix:
+    # neither is a directory a scan made, and the link is never followed.
+    stray_file = worker_tmp / "ospmae_repo_file"
+    stray_file.write_text("x")
+    os.utime(stray_file, (time.time() - 2 * hour,) * 2)
+    target = _scan_dir(worker_tmp.parent, "elsewhere", age=2 * hour)
+    link = worker_tmp / "ospmae_repo_link"
+    link.symlink_to(target)
+    os.utime(link, (time.time() - 2 * hour,) * 2, follow_symlinks=False)
+
+    assert remove_stale_scan_dirs(hour) == 2
+    assert not killed_clone.exists()
+    assert not killed_scratch.exists()
+    for kept in (running_clone, running_scratch, unrelated, stray_file, target):
+        assert kept.exists()
+    assert link.is_symlink()
+    assert (target / "package-lock.json").exists()
+    # Nothing left to remove: a second sweep removes nothing.
+    assert remove_stale_scan_dirs(hour) == 0
+
+
+def test_the_sweep_copes_with_a_missing_temporary_directory(monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "gone"))
+    assert remove_stale_scan_dirs(0) == 0
+
+
+def test_the_sweep_task_waits_out_the_scan_time_limit(worker_tmp, monkeypatch):
+    monkeypatch.setattr(settings, "scan_task_time_limit_seconds", 1800)
+    # Within the limit and its margin a scan may still be running.
+    inside = _scan_dir(worker_tmp, "ospmae_repo_inside", age=1800 + 200)
+    past = _scan_dir(worker_tmp, "ospmae_repo_past", age=1800 + 400)
+    assert sweep_stale_scan_directories.run() == {"removed": 1}
+    assert inside.exists()
+    assert not past.exists()
+    assert sweep_stale_scan_directories.run() == {"removed": 0}
+
+
+def test_the_sweep_counts_only_what_it_removed(worker_tmp, monkeypatch):
+    from app.depscan import scan
+
+    stuck = _scan_dir(worker_tmp, "ospmae_repo_stuck", age=7200)
+    # An entry another sweep removed between the listing and its inspection,
+    # and a directory that cannot be removed (files of another account).
+    ghost = worker_tmp / "ospmae_repo_ghost"
+    listed = [ghost, stuck]
+    monkeypatch.setattr(Path, "iterdir", lambda self: iter(listed))
+    monkeypatch.setattr(scan.shutil, "rmtree", lambda path, ignore_errors: None)
+    assert remove_stale_scan_dirs(3600) == 0
+    assert stuck.exists()

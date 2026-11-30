@@ -98,12 +98,19 @@ if bool(getattr(settings, "release_feed_poll_enabled", True)) and _feature_on(
 
 
 # Housekeeping: expired sign-in states, second-factor challenges, SSO e-mail
-# proofs and audit rows past retention never accumulate.
+# proofs, audit rows past retention and abandoned scan directories never
+# accumulate.
 celery_app.conf.beat_schedule = {
     **(celery_app.conf.beat_schedule or {}),
     "sweep-expired-rows": {
         "task": "app.tasks.maintenance.sweep_expired_rows",
         "schedule": timedelta(minutes=15),
+    },
+    # A scan killed outright leaves its clone in the worker's temporary
+    # directory, which is the container's own disk; this removes it.
+    "sweep-stale-scan-directories": {
+        "task": "app.tasks.maintenance.sweep_stale_scan_directories",
+        "schedule": timedelta(minutes=30),
     },
 }
 

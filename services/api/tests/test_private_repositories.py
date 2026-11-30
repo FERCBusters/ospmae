@@ -659,8 +659,8 @@ def test_discovery_passes_the_projects_credential(monkeypatch, tmp_path):
         return repo, "c0ffee"
 
     monkeypatch.setattr(dd, "clone_repo", fake_clone)
-    monkeypatch.setattr(dd, "scan_syft", lambda root: None)
-    monkeypatch.setattr(dd, "scan_grype", lambda root: None)
+    monkeypatch.setattr(dd, "scan_syft", lambda root, tmpdir=None: None)
+    monkeypatch.setattr(dd, "scan_grype", lambda root, tmpdir=None: None)
     with SessionLocal() as db:
         project = Project(
             machine_name="p",
