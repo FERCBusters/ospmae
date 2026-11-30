@@ -29,7 +29,7 @@ from app.db.models import (
 from app.db.session import SessionLocal
 from app.depscan.grype import scan_grype
 from app.depscan.parsers import DiscoveredDependency, parse_lockfile
-from app.depscan.scan import clone_repo, find_lockfiles
+from app.depscan.scan import clone_repo, find_lockfiles, make_scanner_tmpdir
 from app.depscan.syft import scan_syft
 from app.security.repo_credentials import project_credential
 from app.services.branch_tracking import is_branch_version
@@ -334,6 +334,7 @@ def discover_project_version_dependencies(project_version_id: int) -> dict:
 
     db = SessionLocal()
     repo_dir: Path | None = None
+    scanner_tmp: Path | None = None
     commit: str | None = None
 
     try:
@@ -400,7 +401,10 @@ def discover_project_version_dependencies(project_version_id: int) -> dict:
         # Syft provides the complete package inventory/SBOM. Keep the existing
         # lockfile parsers as a supplemental fallback because they also flag some
         # direct dependencies that Syft reports only as package inventory.
-        syft_items = scan_syft(repo_dir)
+        # The scanners' own temporary files live in a directory this scan
+        # owns, so a scanner killed at its time limit leaves nothing behind.
+        scanner_tmp = make_scanner_tmpdir()
+        syft_items = scan_syft(repo_dir, tmpdir=scanner_tmp)
         if syft_items:
             discovered.extend(syft_items)
 
@@ -425,7 +429,7 @@ def discover_project_version_dependencies(project_version_id: int) -> dict:
             db, project_version_id=project_version_id, discovered=discovered
         )
 
-        findings = scan_grype(repo_dir)
+        findings = scan_grype(repo_dir, tmpdir=scanner_tmp)
         if findings is not None:
             vuln_count = _apply_vulns(
                 db, findings=findings, project_version_id=project_version_id
@@ -479,4 +483,6 @@ def discover_project_version_dependencies(project_version_id: int) -> dict:
     finally:
         if repo_dir:
             shutil.rmtree(repo_dir, ignore_errors=True)
+        if scanner_tmp:
+            shutil.rmtree(scanner_tmp, ignore_errors=True)
         db.close()

@@ -70,6 +70,40 @@ def test_a_scanner_has_a_home_even_when_the_worker_has_none(monkeypatch):
     assert scan.scanner_env()["HOME"] == "/tmp"
 
 
+def test_a_scanner_keeps_its_temporary_files_where_the_scan_says(monkeypatch):
+    monkeypatch.setenv("TMPDIR", "/var/tmp/worker")
+    assert scan.scanner_env()["TMPDIR"] == "/var/tmp/worker"
+    scratch = Path("/tmp/ospmae_scan_tmp_x")
+    assert scan.scanner_env(scratch)["TMPDIR"] == str(scratch)
+
+    calls: list[dict] = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(kwargs)
+        return subprocess.CompletedProcess(cmd, 0, "{}", "")
+
+    for module in (syft, grype):
+        monkeypatch.setattr(module.subprocess, "run", fake_run)
+        monkeypatch.setattr(module.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+    monkeypatch.setattr(settings, "syft_enabled", True)
+    monkeypatch.setattr(settings, "grype_enabled", True)
+    syft.scan_syft(Path("/tmp/ospmae_repo_x"), tmpdir=scratch)
+    grype.scan_grype(Path("/tmp/ospmae_repo_x"), tmpdir=scratch)
+    assert [call["env"]["TMPDIR"] for call in calls] == [str(scratch)] * 2
+
+
+def test_a_scanner_directory_is_fresh_and_private_to_its_scan():
+    first = scan.make_scanner_tmpdir()
+    second = scan.make_scanner_tmpdir()
+    try:
+        assert first != second
+        assert first.name.startswith(scan.SCANNER_TMP_PREFIX)
+        assert first.stat().st_mode & 0o777 == 0o700
+    finally:
+        first.rmdir()
+        second.rmdir()
+
+
 @pytest.mark.parametrize(
     "url",
     [

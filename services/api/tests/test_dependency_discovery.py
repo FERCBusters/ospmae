@@ -5,6 +5,8 @@ deployed: lockfile parsing, merging, storage and the version's scan state."""
 
 from __future__ import annotations
 
+import stat
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,7 @@ from app.db.models import (
     ProjectVersionDependency,
 )
 from app.db.session import SessionLocal
+from app.depscan import syft
 from app.depscan.grype import VulnFinding
 from app.depscan.parsers import DiscoveredDependency
 from app.tasks import dependency_discovery as dd
@@ -62,6 +65,15 @@ class Scanner:
         self.clone_error: Exception | None = None
         self.clones: list[dict] = []
         self.checkouts: list[Path] = []
+        self.scanner_tmpdirs: list[Path] = []
+
+    def run_syft(self, root, *, tmpdir=None):
+        self.scanner_tmpdirs.append(tmpdir)
+        return self.syft
+
+    def run_grype(self, root, *, tmpdir=None):
+        self.scanner_tmpdirs.append(tmpdir)
+        return self.grype
 
     def clone(self, url, version_hint=None, *, branch=None, credential=None):
         self.clones.append({"url": url, "ref": version_hint, "branch": branch})
@@ -80,8 +92,8 @@ class Scanner:
 def scanner(monkeypatch, tmp_path):
     tools = Scanner(tmp_path)
     monkeypatch.setattr(dd, "clone_repo", tools.clone)
-    monkeypatch.setattr(dd, "scan_syft", lambda root: tools.syft)
-    monkeypatch.setattr(dd, "scan_grype", lambda root: tools.grype)
+    monkeypatch.setattr(dd, "scan_syft", tools.run_syft)
+    monkeypatch.setattr(dd, "scan_grype", tools.run_grype)
     return tools
 
 
@@ -491,3 +503,61 @@ def test_only_the_projects_owners_read_why_a_scan_failed(scanner):
     assert texts(admin) == {version.dependency_discovery_error}
     assert "remote: Invalid username or token." in version.dependency_discovery_error
     assert texts(viewer) == {"The last scan failed"}
+
+
+def test_a_scan_leaves_neither_its_clone_nor_its_scanners_files(scanner):
+    vid = queued_version()
+    assert run(vid)["ok"] is True
+    # Both scanners shared one directory of the scan's own, under the worker's
+    # temporary directory, and it went with the clone.
+    assert len(scanner.scanner_tmpdirs) == 2
+    assert len(set(scanner.scanner_tmpdirs)) == 1
+    scratch = scanner.scanner_tmpdirs[0]
+    assert scratch.parent == Path(tempfile.gettempdir())
+    assert scratch.name.startswith("ospmae_scan_tmp_")
+    assert not scratch.exists()
+    assert not scanner.checkouts[0].exists()
+
+
+def test_a_scanner_killed_at_its_time_limit_leaves_no_files_behind(
+    scanner, monkeypatch, tmp_path
+):
+    """A scanner stopped at its timeout is killed and cannot remove what it
+    unpacked; the scan removes the directory it was told to unpack into."""
+
+    seen = tmp_path / "scanner-tmpdir"
+    program = tmp_path / "slow-syft"
+    program.write_text(
+        "#!/bin/sh\n"
+        'mkdir -p "$TMPDIR/syft-archive-contents-1"\n'
+        'echo unpacked > "$TMPDIR/syft-archive-contents-1/app.jar"\n'
+        f'printf %s "$TMPDIR" > {seen}\n'
+        "exec sleep 30\n"
+    )
+    program.chmod(program.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.setattr(settings, "syft_enabled", True)
+    monkeypatch.setattr(settings, "syft_cmd", str(program), raising=False)
+    monkeypatch.setattr(syft, "_scan_timeout_seconds", lambda: 2)
+    monkeypatch.setattr(dd, "scan_syft", syft.scan_syft)
+
+    vid = queued_version()
+    result = run(vid)
+    assert result == {
+        "ok": False,
+        "error": "The scan ran past its time limit and was stopped",
+    }
+    assert state(vid).dependency_discovery_status == "error"
+    scratch = Path(seen.read_text())
+    assert scratch.name.startswith("ospmae_scan_tmp_")
+    assert not scratch.exists()
+    assert not scanner.checkouts[0].exists()
+
+
+def test_a_failed_clone_makes_no_scanner_directory(scanner):
+    vid = queued_version()
+    scanner.clone_error = RuntimeError("fatal: repository not found")
+    before = {p.name for p in Path(tempfile.gettempdir()).iterdir()}
+    assert run(vid)["ok"] is False
+    after = {p.name for p in Path(tempfile.gettempdir()).iterdir()}
+    assert not {n for n in after - before if n.startswith("ospmae_")}
+    assert scanner.scanner_tmpdirs == []

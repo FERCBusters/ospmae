@@ -56,12 +56,15 @@ def _location_paths(artifact: dict[str, Any], repo_root: Path) -> list[str]:
     return paths
 
 
-def scan_syft(repo_root: Path) -> list[DiscoveredDependency] | None:
+def scan_syft(
+    repo_root: Path, *, tmpdir: Path | None = None
+) -> list[DiscoveredDependency] | None:
     """Catalog dependencies with Syft and map them into OSPMAE's dependency model.
 
     Grype is a vulnerability matcher. Syft is Anchore's package cataloger/SBOM
     generator, so this supplies the full dependency inventory that Grype itself
-    does not expose as vulnerability-free matches.
+    does not expose as vulnerability-free matches. With ``tmpdir`` Syft keeps
+    its temporary files (the archives it unpacks) there.
     """
 
     if not bool(getattr(settings, "syft_enabled", True)):
@@ -85,7 +88,7 @@ def scan_syft(repo_root: Path) -> list[DiscoveredDependency] | None:
         text=True,
         check=False,
         timeout=_scan_timeout_seconds(),
-        env=scanner_env(),
+        env=scanner_env(tmpdir),
         cwd=SCANNER_CWD,
     )
     if proc.returncode != 0:

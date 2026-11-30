@@ -514,8 +514,8 @@ def test_discovery_clones_the_tracked_branch_for_the_branch_version(
         return repo, "c0ffee"
 
     monkeypatch.setattr(dd, "clone_repo", _fake_clone)
-    monkeypatch.setattr(dd, "scan_syft", lambda root: None)
-    monkeypatch.setattr(dd, "scan_grype", lambda root: None)
+    monkeypatch.setattr(dd, "scan_syft", lambda root, tmpdir=None: None)
+    monkeypatch.setattr(dd, "scan_grype", lambda root, tmpdir=None: None)
 
     with SessionLocal() as s:
         project = _make_tracked(s, tracked_branch="dev")
@@ -562,8 +562,8 @@ def test_a_scan_runs_only_from_the_queued_state(client, db, monkeypatch, tmp_pat
         return repo, "c0ffee"
 
     monkeypatch.setattr(dd, "clone_repo", _fake_clone)
-    monkeypatch.setattr(dd, "scan_syft", lambda root: None)
-    monkeypatch.setattr(dd, "scan_grype", lambda root: None)
+    monkeypatch.setattr(dd, "scan_syft", lambda root, tmpdir=None: None)
+    monkeypatch.setattr(dd, "scan_grype", lambda root, tmpdir=None: None)
     with SessionLocal() as s:
         project = _make_tracked(s, tracked_branch="dev")
         version = ProjectVersion(
