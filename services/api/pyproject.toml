@@ -7,7 +7,7 @@ package-mode = false
 
 [tool.poetry.dependencies]
 python = "^3.12"
-mosp = { git = "https://github.com/FERCBusters/mosp.git", rev = "c23227726fe2a7ee25e09169b02d98117eea279c" }
+mosp = { git = "https://github.com/FERCBusters/mosp.git", rev = "2d7f39f18d841b0de6076165ff802c10c0ec399f" }
 fastapi = "*"
 uvicorn = {version = "^0.53.0", extras = ["standard"]}
 SQLAlchemy = "^2.0.47"
