@@ -1139,8 +1139,8 @@ webauthn = "^2.8"
 [package.source]
 type = "git"
 url = "https://github.com/FERCBusters/mosp.git"
-reference = "f448c041c63dd3cc3f249f32034a152ddc94dfa4"
-resolved_reference = "f448c041c63dd3cc3f249f32034a152ddc94dfa4"
+reference = "203e83528f526306d3c65bfe89af8b3bfa863584"
+resolved_reference = "203e83528f526306d3c65bfe89af8b3bfa863584"
 
 [[package]]
 name = "mypy"
@@ -2625,4 +2625,4 @@ files = [
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12"
-content-hash = "34d210f03c069f10b3f0217613274a3ac0c2ac89018570e5d2b3fe486895c2d4"
+content-hash = "61747d95f8d240365dda702f7e31ea03f3ddea7b66647f9d9f474631fd96a96a"
