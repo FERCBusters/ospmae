@@ -46,7 +46,6 @@ from app.api.payloads import (
     clean_release_feed_ignore_patterns,
 )
 from app.core.config import settings
-from app.core.features import require_feature
 from app.db.models import (
     DependencyPackage,
     DependencyVersion,
@@ -984,7 +983,7 @@ def _start_branch_scan(
     poller then re-scans every branch_poll_interval_hours from this point.
     """
 
-    from app.core.features import is_enabled
+    from mosp.services.features import enabled as is_enabled
 
     now = utc_now_naive()
     version, created = ensure_branch_version(db, project)
@@ -1112,7 +1111,7 @@ def create_project(
         return _serialize_project(project, latest_version=latest, capability_paths=[])
 
     if str(payload.release_rss_feed_url or "").strip():
-        from app.core.features import is_enabled
+        from mosp.services.features import enabled as is_enabled
 
         if is_enabled("release_feed", db):
             launch_release_discovery(project.id)
@@ -1120,9 +1119,7 @@ def create_project(
     return _serialize_project(project, latest_version=None, capability_paths=[])
 
 
-@router.get(
-    "/v1/projects/compare", dependencies=[Depends(require_feature("comparisons"))]
-)
+@router.get("/v1/projects/compare")
 def compare_projects(
     left_project_id: QueryDbId,
     right_project_id: QueryDbId,
@@ -1506,7 +1503,7 @@ def update_project(
         and not before_feed_url
         and not project.track_branch
     ):
-        from app.core.features import is_enabled
+        from mosp.services.features import enabled as is_enabled
 
         if is_enabled("release_feed", db):
             launch_release_discovery(project.id)
@@ -1935,10 +1932,7 @@ def delete_project_version(
     return Response(status_code=204)
 
 
-@router.get(
-    "/v1/project-versions/{version_id}/framework-nodes",
-    dependencies=[Depends(require_feature("frameworks"))],
-)
+@router.get("/v1/project-versions/{version_id}/framework-nodes")
 def get_project_version_framework_nodes(
     version_id: DbId,
     framework_id: OptionalDbId = None,
@@ -2001,10 +1995,7 @@ def get_project_version_framework_nodes(
 
 
 # Backwards-compatible alias (treated as framework-nodes)
-@router.get(
-    "/v1/project-versions/{version_id}/capabilities",
-    dependencies=[Depends(require_feature("frameworks"))],
-)
+@router.get("/v1/project-versions/{version_id}/capabilities")
 def get_project_version_capabilities(
     version_id: DbId,
     framework_id: OptionalDbId = None,
@@ -2019,10 +2010,7 @@ def get_project_version_capabilities(
     )
 
 
-@router.put(
-    "/v1/project-versions/{version_id}/framework-nodes",
-    dependencies=[Depends(require_feature("frameworks"))],
-)
+@router.put("/v1/project-versions/{version_id}/framework-nodes")
 def set_project_version_framework_nodes(
     request: Request,
     version_id: DbId,
@@ -2085,10 +2073,7 @@ def set_project_version_framework_nodes(
 
 
 # Backwards-compatible alias (payload.framework_id is optional; defaults to UWRA)
-@router.put(
-    "/v1/project-versions/{version_id}/capabilities",
-    dependencies=[Depends(require_feature("frameworks"))],
-)
+@router.put("/v1/project-versions/{version_id}/capabilities")
 def set_project_version_capabilities(
     request: Request,
     version_id: DbId,
@@ -3154,10 +3139,7 @@ def _save_manifest_snapshot(
     return _ensure_manifest_access(db, user, manifest.id)
 
 
-@router.get(
-    "/v1/projects/{project_id}/manifest/export",
-    dependencies=[Depends(require_feature("manifests"))],
-)
+@router.get("/v1/projects/{project_id}/manifest/export")
 def export_project_manifest(
     project_id: DbId,
     format: str = Query(default="json"),
@@ -3279,10 +3261,7 @@ def export_project_manifest(
     return _manifest_response([row], fmt=effective_format, name=export_name)
 
 
-@router.post(
-    "/v1/projects/{project_id}/manifest/save",
-    dependencies=[Depends(require_feature("manifests"))],
-)
+@router.post("/v1/projects/{project_id}/manifest/save")
 def save_project_manifest(
     project_id: DbId,
     payload: ManifestCreatePayload,
@@ -3435,9 +3414,7 @@ def save_project_manifest(
     }
 
 
-@router.get(
-    "/v1/manifests/export", dependencies=[Depends(require_feature("manifests"))]
-)
+@router.get("/v1/manifests/export")
 def export_manifest(
     format: str = Query(default="json"),
     fmt: str | None = Query(default=None),
@@ -3478,7 +3455,7 @@ def export_manifest(
     return _manifest_response(rows, fmt=effective_format, name=name)
 
 
-@router.post("/v1/manifests", dependencies=[Depends(require_feature("manifests"))])
+@router.post("/v1/manifests")
 def save_manifest(
     payload: ManifestCreatePayload,
     db: Session = Depends(get_db),
@@ -3514,7 +3491,7 @@ def save_manifest(
     }
 
 
-@router.get("/v1/manifests", dependencies=[Depends(require_feature("manifests"))])
+@router.get("/v1/manifests")
 def list_manifests(
     db: Session = Depends(get_db),
     user: User = Depends(require_authenticated),
@@ -3579,9 +3556,7 @@ def list_manifests(
     }
 
 
-@router.get(
-    "/v1/manifests/{manifest_id}", dependencies=[Depends(require_feature("manifests"))]
-)
+@router.get("/v1/manifests/{manifest_id}")
 def get_manifest(
     manifest_id: DbId,
     db: Session = Depends(get_db),
@@ -3622,9 +3597,7 @@ def get_manifest(
     }
 
 
-@router.delete(
-    "/v1/manifests/{manifest_id}", dependencies=[Depends(require_feature("manifests"))]
-)
+@router.delete("/v1/manifests/{manifest_id}")
 def delete_manifest(
     manifest_id: DbId,
     db: Session = Depends(get_db),
@@ -3637,10 +3610,7 @@ def delete_manifest(
     return Response(status_code=204)
 
 
-@router.get(
-    "/v1/manifests/{manifest_id}/export",
-    dependencies=[Depends(require_feature("manifests"))],
-)
+@router.get("/v1/manifests/{manifest_id}/export")
 def export_saved_manifest(
     manifest_id: DbId,
     format: str = Query(default="json"),
@@ -3719,10 +3689,7 @@ def _notify_group_manifest_shared(
         )
 
 
-@router.patch(
-    "/v1/manifests/{manifest_id}/sharing",
-    dependencies=[Depends(require_feature("manifests"))],
-)
+@router.patch("/v1/manifests/{manifest_id}/sharing")
 def update_manifest_sharing(
     manifest_id: DbId,
     payload: ManifestSharingUpdatePayload,
@@ -3792,10 +3759,7 @@ def update_manifest_sharing(
     }
 
 
-@router.post(
-    "/v1/manifests/{manifest_id}/clone",
-    dependencies=[Depends(require_feature("manifests"))],
-)
+@router.post("/v1/manifests/{manifest_id}/clone")
 def clone_manifest(
     manifest_id: DbId,
     payload: ManifestClonePayload | None = Body(default=None),

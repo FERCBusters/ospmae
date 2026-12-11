@@ -14,6 +14,7 @@ from mosp.security.regex import scan_pattern
 from mosp.security.roles import attach_effective_role
 from mosp.security.sessions import get_session
 from mosp.security.urls import same_site_path
+from mosp.services.features import state as feature_state
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
@@ -23,7 +24,6 @@ from app.api.payloads import (
     UserShortcutCreatePayload,
 )
 from app.core.config import settings
-from app.core.features import public_dict
 from app.db.models import (
     Group,
     Project,
@@ -298,7 +298,7 @@ def me(request: Request, db: Session = Depends(get_db)):
         ),
         "logout_redirect": "/login.html",
         # The navbar renders only the links of features that are on.
-        "features": public_dict(db),
+        "features": feature_state(db).public()["enabled"],
     }
 
 

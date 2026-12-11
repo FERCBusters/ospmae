@@ -61,7 +61,7 @@ def task_limits(seconds: int) -> dict[str, int]:
 # The schedule follows the deployment ceiling (OSPMAE_FEATURE_*); each task
 # checks the administrator setting when it runs, so switching a feature off on
 # the Administration page stops its work without restarting beat.
-from app.core.features import deployment_allows as _feature_on
+from mosp.services.features import deployment_allows as _feature_on
 
 if bool(getattr(settings, "dependency_discovery_enabled", True)) and _feature_on(
     "dependency_scans"

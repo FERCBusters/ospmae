@@ -43,7 +43,6 @@ async function editor(t, features = OFF) {
             features,
           },
         ];
-      if (path === "/api/v1/system/features") return [200, features];
       if (path.startsWith("/api/v1/frameworks"))
         return [404, { detail: "Feature not available" }];
       if (path === "/api/v1/projects/1" && method === "GET")

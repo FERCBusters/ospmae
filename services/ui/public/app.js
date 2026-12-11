@@ -16,7 +16,6 @@
     frameworkNodesById: new Map(),
     frameworkTreesById: new Map(),
     features: {},
-    featuresPromise: null,
   };
 
   // Feature switches; pages call OSPMAE.gateFeature('frameworks') first.
@@ -938,22 +937,11 @@
         state.me = me;
         state.csrfToken = me.csrf_token || csrfCookie();
 
-        // Load installation feature switches once; optional pages gate
-        // themselves on them.
-        if (!state.featuresPromise) {
-          state.featuresPromise = apiRequest("/api/v1/system/features", {
-            allowErrorStatuses: [404, 401, 403],
-          })
-            .then((f) => {
-              state.features = f && typeof f === "object" ? f : {};
-            })
-            .catch(() => {
-              // Fail open for authentication/feature unavailability only if
-              // the endpoint is entirely absent; treat anything else as on.
-              state.features = {};
-            });
-        }
-        await state.featuresPromise;
+        // The installation's feature switches arrive with the account: what
+        // applies of each. Optional pages gate themselves on them; an account
+        // without them leaves every area on, and the API refuses what is off.
+        state.features =
+          me.features && typeof me.features === "object" ? me.features : {};
 
         await loadUserPreferences();
         updateWhoAmI();

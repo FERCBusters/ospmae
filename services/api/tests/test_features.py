@@ -1,17 +1,26 @@
-"""Feature switches gate every surface (routes, tasks, seeding)."""
+"""Feature switches gate every surface (routes, tasks, seeding).
+
+OSPMAE declares its features to mosp (app.security.feature_policy), which
+keeps their state and settings (mosp.services.features) and serves
+/v1/admin/features; these tests hold OSPMAE's routes, tasks and pages to them.
+"""
 
 from __future__ import annotations
 
 import pytest
 from app.core.config import settings
-from app.core.features import FEATURE_KEYS, is_enabled, public_dict
+from app.security.feature_policy import FEATURES, OWNERS, ROUTES
+from mosp.services.features import enabled as is_enabled
+from mosp.services.features import state
 
 from tests.conftest import auth_client
 
+FEATURE_KEYS = tuple(feature.key for feature in FEATURES.features)
+
 
 @pytest.mark.parametrize("key", FEATURE_KEYS)
-def test_public_dict_and_is_enabled(key):
-    assert public_dict()[key] is True
+def test_every_feature_starts_on_and_the_deployment_can_turn_it_off(key, db):
+    assert state(db).public()["enabled"][key] is True
     assert is_enabled(key) is True
     saved = getattr(settings, f"feature_{key}")
     try:
@@ -162,7 +171,7 @@ def test_an_administrator_switches_a_feature_off_and_on(client, db):
     # Every process sees the change straight away: routes, the UI's switches
     # and checks made outside any request.
     assert c.get("/v1/frameworks").status_code == 404
-    assert c.get("/v1/system/features").json()["frameworks"] is False
+    assert c.get("/v1/me").json()["features"]["frameworks"] is False
     assert is_enabled("frameworks") is False
     assert c.get("/v1/projects").status_code == 200
 
@@ -185,7 +194,7 @@ def test_a_stale_save_is_refused(client):
     stale = _admin_put(c, 0, {"manifests": False})
     assert stale.status_code == 409
     assert stale.json() == {
-        "detail": "Features changed in another session. Reload before saving."
+        "detail": "This feature configuration changed. Reload before saving."
     }
     assert is_enabled("manifests") is True
 
@@ -237,7 +246,7 @@ def test_a_change_saved_elsewhere_is_seen_without_a_restart(client, db):
     )
     db.commit()
     assert is_enabled("questions") is False
-    assert public_dict()["questions"] is False
+    assert state(db).public()["enabled"]["questions"] is False
 
 
 def test_switched_off_background_work_is_skipped(client):
@@ -278,3 +287,21 @@ def test_the_navbar_learns_the_features_with_the_account(client):
     features = c.get("/v1/me").json()["features"]
     assert features["manifests"] is False
     assert features["frameworks"] is True
+
+
+def test_each_gated_route_and_module_is_one_ospmae_serves():
+    from app.main import app
+
+    paths, modules = set(), set()
+
+    def walk(routes):
+        for route in routes:
+            if hasattr(route, "original_router"):
+                walk(route.original_router.routes)
+            elif hasattr(route, "endpoint"):
+                paths.add(route.path)
+                modules.add(route.endpoint.__module__)
+
+    walk(app.routes)
+    assert set(ROUTES) <= paths
+    assert set(OWNERS) <= modules

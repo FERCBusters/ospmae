@@ -37,7 +37,7 @@ def poll_tracked_branches(limit_projects: int = 200) -> dict[str, Any]:
     beat runs never queue the same branch twice.
     """
 
-    from app.core.features import is_enabled
+    from mosp.services.features import enabled as is_enabled
 
     if not is_enabled("dependency_scans"):
         return {"ok": False, "reason": "dependency_scans feature disabled"}

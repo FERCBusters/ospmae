@@ -5,6 +5,7 @@ import {
   safeExternalHref,
   applyTheme,
   THEMES,
+  mountFeatureSettings,
 } from "/vendor/mosp-design-system/app.js";
 
 // Mount the unified navbar for legacy (non-module) pages.
@@ -20,6 +21,8 @@ window.mospUi.renderTaxonomyPillsBrowser = renderTaxonomyPillsBrowser;
 window.mospUi.safeExternalHref = safeExternalHref;
 window.mospUi.applyTheme = applyTheme;
 window.mospUi.THEMES = THEMES;
+// The Administration page's feature switches, shared with KEEN and MIDENA.
+window.mospUi.mountFeatureSettings = mountFeatureSettings;
 // The navbar keeps the signed-in user for a minute per tab; a page that
 // changes what the navbar shows (such as the Features tab) clears it.
 window.mospUi.clearCachedMe = clearCachedMe;

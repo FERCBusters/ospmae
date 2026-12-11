@@ -23,3 +23,9 @@ def origin_required() -> bool:
 
 def body_limit(path: str) -> int:
     return MAX_BODY
+
+
+def features():
+    from app.security.feature_policy import FEATURES
+
+    return FEATURES

@@ -28,7 +28,8 @@ def _bootstrap() -> None:
     """Seed idempotent data and the optional first administrator: the
     permission catalogue, and the default frameworks (e.g. UWRA) when
     framework management is on for this installation."""
-    from app.core.features import is_enabled
+    from mosp.services.features import enabled as is_enabled
+
     from app.db.capability_taxonomy import ensure_default_frameworks
 
     db = SessionLocal()

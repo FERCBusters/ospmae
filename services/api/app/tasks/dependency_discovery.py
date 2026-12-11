@@ -325,7 +325,7 @@ def _scan_error_text(exc: BaseException) -> str:
     **task_limits(settings.scan_task_time_limit_seconds),
 )
 def discover_project_version_dependencies(project_version_id: int) -> dict:
-    from app.core.features import is_enabled
+    from mosp.services.features import enabled as is_enabled
 
     if not is_enabled("dependency_scans"):
         return {"skipped": True, "reason": "dependency_scans feature disabled"}

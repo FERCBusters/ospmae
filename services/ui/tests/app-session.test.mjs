@@ -238,11 +238,10 @@ test("a visitor without a session is sent to sign in, unless the page asks other
   assert.equal(broken.navigations(), 1);
 });
 
-test("feature switches that cannot be read leave every area on", async (t) => {
-  const page = await shell(t, {
-    api: (method, path) =>
-      path === "/api/v1/system/features" ? [500, { detail: "down" }] : null,
-  });
+test("an account that carries no feature switches leaves every area on", async (t) => {
+  const me = account();
+  delete me.features;
+  const page = await shell(t, { me });
   assert.equal(page.me.username, "ada");
   assert.equal(page.app.featureOn("manifests"), true);
 });

@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import logging
 
+from mosp.services.features import enabled as is_enabled
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.features import is_enabled
 from app.db.models import ProjectVersion
 
 logger = logging.getLogger(__name__)

@@ -1,7 +1,9 @@
-// The Features tab on the Administration page: switches, the deployment
-// ceiling, saving against a revision, and recovering from a refused save.
+// The Features tab on the Administration page: the design system's switches
+// (mountFeatureSettings) on OSPMAE's API, the deployment ceiling, saving
+// against a revision, and recovering from a refused save.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { installFeatureSettings } from "./support/feature-settings.mjs";
 import { loadPage } from "./support/load-page.mjs";
 
 const ITEMS = [
@@ -9,9 +11,20 @@ const ITEMS = [
     key: "frameworks",
     label: "Frameworks and capability mapping",
     parent: null,
+    setting: "OSPMAE_FEATURE_FRAMEWORKS",
   },
-  { key: "manifests", label: "Manifests", parent: null },
-  { key: "release_feed", label: "Release feeds", parent: "manifests" },
+  {
+    key: "manifests",
+    label: "Manifests",
+    parent: null,
+    setting: "OSPMAE_FEATURE_MANIFESTS",
+  },
+  {
+    key: "release_feed",
+    label: "Release feeds",
+    parent: "manifests",
+    setting: "OSPMAE_FEATURE_RELEASE_FEED",
+  },
 ];
 
 function config(overrides = {}) {
@@ -31,6 +44,7 @@ async function features(t, { responses, isAdmin = true, hash = "#features" }) {
   const applied = [];
   const page = await loadPage("admin.html", "pages/admin-features.js", {
     url: `https://ospmae.example/admin.html${hash}`,
+    setup: installFeatureSettings,
     ospmae: {
       isAdmin: () => isAdmin,
       setFeatures: (enabled) => applied.push(enabled),
@@ -155,6 +169,8 @@ test("a change saves against the loaded revision and applies to the page", async
     { version: 3, changes: { frameworks: false } },
   ]);
   assert.deepEqual(applied, [saved.enabled]);
+  // The next page draws its navigation from the saved settings.
+  assert.equal(window.mospClearedMe, 1);
   const status = document.getElementById("feature-status");
   assert.equal(status.hidden, false);
   assert.match(status.className, /alert-success/);

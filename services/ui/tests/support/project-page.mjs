@@ -330,7 +330,6 @@ export async function projectPage(t, options = {}) {
       const custom = await options.api?.(method, path, body, answers);
       if (custom) return custom;
       if (path === "/api/v1/me") return [200, me];
-      if (path === "/api/v1/system/features") return [200, me.features];
       if (path === "/api/v1/frameworks") return [200, { items: [FRAMEWORK] }];
       if (path === "/api/v1/projects/5" && method === "GET")
         return [200, give(answers.project)];

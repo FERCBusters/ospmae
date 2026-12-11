@@ -329,8 +329,6 @@ export async function appPage(t, htmlName, scripts, options = {}) {
       if (custom) return custom;
       if (path === "/api/v1/me")
         return me ? [200, me] : [401, { detail: "Not authenticated" }];
-      if (path === "/api/v1/system/features")
-        return [200, (me || account()).features];
       if (path === "/api/v1/frameworks") return [200, { items: [FRAMEWORK] }];
       return [200, {}];
     },

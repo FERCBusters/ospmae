@@ -1613,7 +1613,7 @@ def global_dashboard(
     the unfixed vulnerability summary from the current Grype data, so a web
     team answers which projects need attention without reading a graph.
     """
-    from app.core.features import is_enabled
+    from mosp.services.features import enabled as is_enabled
 
     attach_effective_role(db, user)
 

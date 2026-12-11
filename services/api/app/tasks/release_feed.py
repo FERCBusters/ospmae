@@ -663,7 +663,7 @@ def poll_release_feeds(limit_projects: int = 50) -> dict[str, Any]:
     if not bool(getattr(settings, "release_feed_poll_enabled", True)):
         return {"enabled": False, "checked": 0, "created": 0, "ignored": 0}
 
-    from app.core.features import is_enabled
+    from mosp.services.features import enabled as is_enabled
 
     if not is_enabled("release_feed"):
         return {"enabled": False, "checked": 0, "created": 0, "ignored": 0}
@@ -1063,7 +1063,7 @@ def discover_project_release_feed(project_id: int) -> dict[str, Any]:
     a new project show its real, current state without manual version entry.
     """
 
-    from app.core.features import is_enabled
+    from mosp.services.features import enabled as is_enabled
 
     if not is_enabled("release_feed"):
         return {"enabled": False, "reason": "release_feed feature disabled"}
