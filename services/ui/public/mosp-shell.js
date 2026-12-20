@@ -6,6 +6,7 @@ import {
   applyTheme,
   THEMES,
   mountFeatureSettings,
+  createPager,
 } from "/vendor/mosp-design-system/app.js";
 
 // Mount the unified navbar for legacy (non-module) pages.
@@ -26,6 +27,8 @@ window.mospUi.mountFeatureSettings = mountFeatureSettings;
 // The navbar keeps the signed-in user for a minute per tab; a page that
 // changes what the navbar shows (such as the Features tab) clears it.
 window.mospUi.clearCachedMe = clearCachedMe;
+// First, Previous, Next and Last above and below every paged list.
+window.mospUi.createPager = createPager;
 
 initNavbar().catch((err) => {
   console.error("MOSP navbar init failed", err);

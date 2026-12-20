@@ -228,6 +228,9 @@ const queries = (page) =>
       Object.fromEntries(new URLSearchParams(path.split("?")[1])),
     );
 
+const pager = (page, host, name) =>
+  page.$(host).querySelector(`[data-pager="${name}"]`);
+
 test("without an id the page is the dependency browser", async (t) => {
   const page = await browser(t);
   assert.equal(page.doc.querySelectorAll("main").length, 1);
@@ -257,24 +260,26 @@ test("without an id the page is the dependency browser", async (t) => {
     page.$("depPagerInfo").textContent,
     "120 package(s) matching; showing 1–50",
   );
-  assert.equal(page.$("depPrevBtn").disabled, true);
-  assert.equal(page.$("depNextBtn").disabled, false);
+  // The packages page from above the list and below it.
+  assert.equal(pager(page, "depPagerTop", "prev").disabled, true);
+  assert.equal(pager(page, "depPagerBottom", "next").disabled, false);
 });
 
 test("the browser pages, filters and searches from the first page", async (t) => {
   const page = await browser(t);
-  await page.click("depNextBtn");
-  await page.click("depNextBtn");
+  await page.click(pager(page, "depPagerTop", "next"));
+  await page.click(pager(page, "depPagerBottom", "last"));
   assert.equal(
     page.$("depPagerInfo").textContent,
     "120 package(s) matching; showing 101–120",
   );
-  assert.equal(page.$("depNextBtn").disabled, true);
-  await page.click("depNextBtn"); // past the end: nothing is asked
-  await page.click("depPrevBtn");
+  assert.equal(pager(page, "depPagerTop", "next").disabled, true);
+  await page.click(pager(page, "depPagerTop", "next")); // past the end: nothing is asked
+  await page.click(pager(page, "depPagerBottom", "prev"));
+  await page.click(pager(page, "depPagerTop", "first"));
   assert.deepEqual(
     queries(page).map((q) => q.offset),
-    ["0", "50", "100", "50"],
+    ["0", "50", "100", "50", "0"],
   );
 
   // A filter starts again from the first page, and the list of ecosystems is not doubled.
@@ -316,7 +321,9 @@ test("an empty or failing index says so", async (t) => {
     empty.$("depPagerInfo").textContent,
     "0 package(s) matching; showing 0–0",
   );
-  assert.equal(empty.$("depNextBtn").disabled, true);
+  // Nothing to page through, so neither pager shows.
+  assert.equal(empty.$("depPagerTop").hidden, true);
+  assert.equal(empty.$("depPagerBottom").hidden, true);
 
   const failing = await browser(t, {
     api: (m, path) =>

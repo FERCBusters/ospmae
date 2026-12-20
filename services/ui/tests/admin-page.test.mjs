@@ -614,8 +614,9 @@ test("the audit trail lists requests with their outcome", async (t) => {
     ["success", "info", "warning", "danger"],
   );
   assert.equal(page.$("auditMsg").textContent, "Showing 1–4 of 4");
-  assert.equal(page.$("auditPrevBtn").disabled, true);
-  assert.equal(page.$("auditNextBtn").disabled, true);
+  // One page: neither pager shows.
+  assert.equal(page.$("auditPagerTop").hidden, true);
+  assert.equal(page.$("auditPagerBottom").hidden, true);
 });
 
 test("an empty audit trail says so", async (t) => {
@@ -625,6 +626,10 @@ test("an empty audit trail says so", async (t) => {
   ]);
   assert.equal(page.$("auditMsg").textContent, "Showing 0–0 of 0");
 });
+
+// A pager button by its host's id and its name (first, prev, next or last).
+const pager = (page, host, name) =>
+  page.$(host).querySelector(`[data-pager="${name}"]`);
 
 const auditQueries = (page, route = "/api/v1/admin/audit") =>
   page.requests
@@ -636,15 +641,15 @@ const auditQueries = (page, route = "/api/v1/admin/audit") =>
 test("the audit trail pages forwards and back, and filters start again from the first page", async (t) => {
   const page = await admin(t, { auditTotal: 120 });
   assert.equal(page.$("auditMsg").textContent, "Showing 1–50 of 120");
-  assert.equal(page.$("auditNextBtn").disabled, false);
+  assert.equal(pager(page, "auditPagerTop", "next").disabled, false);
 
-  await page.click("auditNextBtn");
-  await page.click("auditNextBtn");
+  await page.click(pager(page, "auditPagerTop", "next"));
+  await page.click(pager(page, "auditPagerBottom", "last"));
   assert.equal(page.$("auditMsg").textContent, "Showing 101–120 of 120");
-  assert.equal(page.$("auditNextBtn").disabled, true);
-  assert.equal(page.$("auditPrevBtn").disabled, false);
+  assert.equal(pager(page, "auditPagerTop", "next").disabled, true);
+  assert.equal(pager(page, "auditPagerBottom", "prev").disabled, false);
 
-  await page.click("auditPrevBtn");
+  await page.click(pager(page, "auditPagerBottom", "prev"));
   assert.equal(page.$("auditMsg").textContent, "Showing 51–100 of 120");
 
   page.$("audit-username").value = " ada ";
@@ -675,21 +680,22 @@ test("the audit trail pages forwards and back, and filters start again from the 
 });
 
 test("stepping back from the first audit page asks for nothing", async (t) => {
-  const page = await admin(t);
-  page.$("auditPrevBtn").disabled = false;
-  await page.click("auditPrevBtn");
+  const page = await admin(t, { auditTotal: 120 });
+  await page.click(pager(page, "auditPagerTop", "prev"));
+  await page.click(pager(page, "auditPagerBottom", "first"));
   assert.equal(auditQueries(page).length, 1);
 });
 
 test("a failed audit request leaves the page that was showing", async (t) => {
   const page = await admin(t, { auditTotal: 120 });
-  await page.click("auditNextBtn");
+  await page.click(pager(page, "auditPagerTop", "next"));
   const shown = page.texts("#auditTable tbody code");
   page.world.fail["GET /api/v1/admin/audit"] = [500, "Audit store offline"];
   for (const step of [
     () => page.click("refreshAuditBtn"),
-    () => page.click("auditNextBtn"),
-    () => page.click("auditPrevBtn"),
+    () => page.click(pager(page, "auditPagerTop", "next")),
+    () => page.click(pager(page, "auditPagerBottom", "prev")),
+    () => page.click(pager(page, "auditPagerBottom", "last")),
     () => page.submit("auditFilters"),
   ]) {
     page.$("auditMsg").textContent = "";
@@ -699,7 +705,7 @@ test("a failed audit request leaves the page that was showing", async (t) => {
   }
   // The pager still stands on the second page: back goes to the first.
   page.world.fail = {};
-  await page.click("auditPrevBtn");
+  await page.click(pager(page, "auditPagerTop", "prev"));
   assert.equal(page.$("auditMsg").textContent, "Showing 1–50 of 120");
 });
 
@@ -714,10 +720,13 @@ test("the changelog lists changes and pages like the audit trail", async (t) => 
     page.texts("#entityChangelogList .card:first-child tbody td"),
     ["Name", "Old", "New"],
   );
-  await page.click("entityChangelogNextBtn");
+  await page.click(pager(page, "entityChangelogPagerTop", "next"));
   assert.equal(page.$("entityChangelogMsg").textContent, "Showing 51–70 of 70");
-  assert.equal(page.$("entityChangelogNextBtn").disabled, true);
-  await page.click("entityChangelogPrevBtn");
+  assert.equal(
+    pager(page, "entityChangelogPagerBottom", "last").disabled,
+    true,
+  );
+  await page.click(pager(page, "entityChangelogPagerBottom", "first"));
   page.$("entity-type").value = "project";
   page.$("entity-q").value = "wallet";
   await page.submit("entityChangelogFilters");
@@ -752,16 +761,19 @@ test("an empty or failing changelog says so", async (t) => {
 
 test("a failed changelog request leaves the page that was showing", async (t) => {
   const page = await admin(t, { changelogTotal: 120 });
-  await page.click("entityChangelogNextBtn");
+  await page.click(pager(page, "entityChangelogPagerTop", "next"));
   const shown = page.texts("#entityChangelogList .card .fw-semibold");
   assert.equal(shown[0], "Change 50");
   page.world.fail["GET /api/v1/admin/entity-changelog"] = [
     500,
     "Changelog offline",
   ];
-  for (const id of ["entityChangelogNextBtn", "entityChangelogPrevBtn"]) {
+  for (const [host, name] of [
+    ["entityChangelogPagerTop", "next"],
+    ["entityChangelogPagerBottom", "prev"],
+  ]) {
     page.$("entityChangelogMsg").textContent = "";
-    await page.click(id);
+    await page.click(pager(page, host, name));
     assert.equal(page.$("entityChangelogMsg").textContent, "Changelog offline");
     assert.deepEqual(
       page.texts("#entityChangelogList .card .fw-semibold"),
@@ -769,7 +781,7 @@ test("a failed changelog request leaves the page that was showing", async (t) =>
     );
   }
   page.world.fail = {};
-  await page.click("entityChangelogNextBtn");
+  await page.click(pager(page, "entityChangelogPagerBottom", "last"));
   assert.equal(
     page.$("entityChangelogMsg").textContent,
     "Showing 101–120 of 120",

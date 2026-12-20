@@ -19,16 +19,18 @@
     auditTable: document.getElementById("auditTable"),
     auditMsg: document.getElementById("auditMsg"),
     refreshAuditBtn: document.getElementById("refreshAuditBtn"),
-    auditPrevBtn: document.getElementById("auditPrevBtn"),
-    auditNextBtn: document.getElementById("auditNextBtn"),
+    auditPagerTop: document.getElementById("auditPagerTop"),
+    auditPagerBottom: document.getElementById("auditPagerBottom"),
     entityChangelogFilters: document.getElementById("entityChangelogFilters"),
     entityChangelogList: document.getElementById("entityChangelogList"),
     entityChangelogMsg: document.getElementById("entityChangelogMsg"),
     refreshEntityChangelogBtn: document.getElementById(
       "refreshEntityChangelogBtn",
     ),
-    entityChangelogPrevBtn: document.getElementById("entityChangelogPrevBtn"),
-    entityChangelogNextBtn: document.getElementById("entityChangelogNextBtn"),
+    entityChangelogPagerTop: document.getElementById("entityChangelogPagerTop"),
+    entityChangelogPagerBottom: document.getElementById(
+      "entityChangelogPagerBottom",
+    ),
     orgForm: document.getElementById("orgForm"),
     orgSubmitBtn: document.getElementById("orgSubmitBtn"),
     orgCancelBtn: document.getElementById("orgCancelBtn"),
@@ -323,14 +325,34 @@
     return `Showing ${from}–${to} of ${totalCount}`;
   }
 
-  function updatePager({ prevBtn, nextBtn, page }) {
-    if (!page) return;
-    const offset = Number(page.offset || 0);
-    const limit = Math.max(1, Number(page.limit || 50));
-    const shown = Array.isArray(page.items) ? page.items.length : 0;
-    const total = Number(page.total || 0);
-    if (prevBtn) prevBtn.disabled = offset <= 0;
-    if (nextBtn) nextBtn.disabled = offset + shown >= total || shown === 0;
+  // The design system's pagers, above each list and below it, made once the
+  // shell has handed them over (see init).
+  const pagers = { audit: null, entityChangelog: null };
+
+  function updatePager(pager, page) {
+    pager?.update({
+      total: page.total,
+      offset: page.offset,
+      limit: page.limit,
+    });
+  }
+
+  // A failed page leaves the page that was showing, with the error said
+  // where the range was.
+  function makePager(top, bottom, label, load, msg) {
+    if (!top || !bottom) return null;
+    return window.mospUi.createPager({
+      top,
+      bottom,
+      label,
+      onPage: async (offset) => {
+        try {
+          await load(offset);
+        } catch (err) {
+          if (msg) msg.textContent = err.message || "Failed to load that page.";
+        }
+      },
+    });
   }
 
   // The page asked for becomes the current one once it has loaded, so a
@@ -402,11 +424,7 @@
     if (el.auditMsg) {
       el.auditMsg.textContent = paginationRangeText(state.audit);
     }
-    updatePager({
-      prevBtn: el.auditPrevBtn,
-      nextBtn: el.auditNextBtn,
-      page: state.audit,
-    });
+    updatePager(pagers.audit, state.audit);
   }
 
   async function loadAdminEntityChangelog(
@@ -449,31 +467,7 @@
         state.entityChangelog,
       );
     }
-    updatePager({
-      prevBtn: el.entityChangelogPrevBtn,
-      nextBtn: el.entityChangelogNextBtn,
-      page: state.entityChangelog,
-    });
-  }
-
-  async function pageAuditTrail(direction) {
-    const limit = Math.max(1, Number(state.audit.limit || 50));
-    const nextOffset = Math.max(
-      0,
-      Number(state.audit.offset || 0) + direction * limit,
-    );
-    if (nextOffset === state.audit.offset) return;
-    await loadAuditTrail(nextOffset);
-  }
-
-  async function pageEntityChangelog(direction) {
-    const limit = Math.max(1, Number(state.entityChangelog.limit || 50));
-    const nextOffset = Math.max(
-      0,
-      Number(state.entityChangelog.offset || 0) + direction * limit,
-    );
-    if (nextOffset === state.entityChangelog.offset) return;
-    await loadAdminEntityChangelog(nextOffset);
+    updatePager(pagers.entityChangelog, state.entityChangelog);
   }
 
   async function loadUsers() {
@@ -899,6 +893,21 @@
       return;
     }
 
+    pagers.audit = makePager(
+      el.auditPagerTop,
+      el.auditPagerBottom,
+      "Audit trail pages",
+      loadAuditTrail,
+      el.auditMsg,
+    );
+    pagers.entityChangelog = makePager(
+      el.entityChangelogPagerTop,
+      el.entityChangelogPagerBottom,
+      "Changelog pages",
+      loadAdminEntityChangelog,
+      el.entityChangelogMsg,
+    );
+
     el.createUserForm?.addEventListener("submit", async (event) => {
       event.preventDefault();
       setMessage("");
@@ -958,26 +967,6 @@
       }
     });
 
-    el.auditPrevBtn?.addEventListener("click", async () => {
-      try {
-        await pageAuditTrail(-1);
-      } catch (err) {
-        if (el.auditMsg)
-          el.auditMsg.textContent =
-            err.message || "Failed to load previous audit page.";
-      }
-    });
-
-    el.auditNextBtn?.addEventListener("click", async () => {
-      try {
-        await pageAuditTrail(1);
-      } catch (err) {
-        if (el.auditMsg)
-          el.auditMsg.textContent =
-            err.message || "Failed to load next audit page.";
-      }
-    });
-
     el.entityChangelogFilters?.addEventListener("submit", async (event) => {
       event.preventDefault();
       try {
@@ -996,16 +985,6 @@
         if (el.entityChangelogMsg)
           el.entityChangelogMsg.textContent =
             err.message || "Failed to load entity changelog.";
-      }
-    });
-
-    el.entityChangelogPrevBtn?.addEventListener("click", async () => {
-      try {
-        await pageEntityChangelog(-1);
-      } catch (err) {
-        if (el.entityChangelogMsg)
-          el.entityChangelogMsg.textContent =
-            err.message || "Failed to load previous changelog page.";
       }
     });
 
@@ -1028,16 +1007,6 @@
 
     el.refreshMailBtn?.addEventListener("click", loadOutbox);
     el.discoverAllBtn?.addEventListener("click", discoverAll);
-
-    el.entityChangelogNextBtn?.addEventListener("click", async () => {
-      try {
-        await pageEntityChangelog(1);
-      } catch (err) {
-        if (el.entityChangelogMsg)
-          el.entityChangelogMsg.textContent =
-            err.message || "Failed to load next changelog page.";
-      }
-    });
 
     try {
       await refreshAll();

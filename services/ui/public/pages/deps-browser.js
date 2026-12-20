@@ -40,6 +40,7 @@ function buildBrowser() {
         </div>
       </div>
     </div>
+    <div id="depPagerTop" class="justify-content-end mb-2"></div>
     <div class="card"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
       <thead class="table-light"><tr>
         <th>Package</th><th>Ecosystem</th><th class="text-end">Versions</th>
@@ -49,10 +50,7 @@ function buildBrowser() {
     </table></div></div>
     <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mt-2">
       <div id="depPagerInfo" class="small text-secondary"></div>
-      <div class="d-flex gap-2">
-        <button id="depPrevBtn" class="btn btn-sm btn-outline-primary" type="button">Prev</button>
-        <button id="depNextBtn" class="btn btn-sm btn-outline-primary" type="button">Next</button>
-      </div>
+      <div id="depPagerBottom"></div>
     </div>
   `;
   document.body.prepend(section);
@@ -72,8 +70,9 @@ function buildBrowser() {
     vulnerable: document.getElementById("depVulnerable"),
     rows: document.getElementById("depRows"),
     pagerInfo: document.getElementById("depPagerInfo"),
-    prevBtn: document.getElementById("depPrevBtn"),
-    nextBtn: document.getElementById("depNextBtn"),
+    pagerTop: document.getElementById("depPagerTop"),
+    pagerBottom: document.getElementById("depPagerBottom"),
+    pager: null,
   };
 }
 
@@ -82,18 +81,7 @@ const browserPage = { limit: 50, offset: 0, total: 0 };
 function updatePager(controls) {
   const info = `${browserPage.total} package(s) matching; showing ${browserPage.total ? browserPage.offset + 1 : 0}–${Math.min(browserPage.offset + browserPage.limit, browserPage.total)}`;
   if (controls.pagerInfo) controls.pagerInfo.textContent = info;
-  if (controls.prevBtn) controls.prevBtn.disabled = browserPage.offset <= 0;
-  if (controls.nextBtn) {
-    controls.nextBtn.disabled =
-      browserPage.offset + browserPage.limit >= browserPage.total;
-  }
-}
-
-async function changePage(controls, direction) {
-  const next = browserPage.offset + direction * browserPage.limit;
-  if (next < 0 || next >= browserPage.total) return;
-  browserPage.offset = next;
-  await load(controls);
+  controls.pager?.update(browserPage);
 }
 
 async function load(controls) {
@@ -174,8 +162,17 @@ async function load(controls) {
   };
   controls.ecosystem.addEventListener("change", resetAndLoad);
   controls.vulnerable.addEventListener("change", resetAndLoad);
-  controls.prevBtn?.addEventListener("click", () => changePage(controls, -1));
-  controls.nextBtn?.addEventListener("click", () => changePage(controls, 1));
+  // First, Previous, Next and Last above the packages and below them.
+  if (controls.pagerTop && controls.pagerBottom)
+    controls.pager = window.mospUi.createPager({
+      top: controls.pagerTop,
+      bottom: controls.pagerBottom,
+      label: "Package pages",
+      onPage: (offset) => {
+        browserPage.offset = offset;
+        load(controls);
+      },
+    });
   await load(controls);
   updatePager(controls);
 })();

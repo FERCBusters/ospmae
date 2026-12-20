@@ -3,6 +3,7 @@
 // for is supplied (SVG text measurement, element sizes, canvas, image
 // decoding) or recorded (downloads, the Bootstrap widgets, the PDF library).
 import { loadPage } from "./load-page.mjs";
+import { installPager } from "./pager.mjs";
 
 export const D3 = new URL("../node_modules/d3/dist/d3.min.js", import.meta.url);
 
@@ -201,6 +202,8 @@ export function installBrowser(window, record, options) {
       record.navbarRefreshes = (record.navbarRefreshes || 0) + 1;
     },
   };
+  // The design system's pager, from the pinned package.
+  installPager(window);
   // jsdom has no CSS.escape; the pages use it for identifiers in selectors.
   window.CSS = {
     escape: (value) =>
