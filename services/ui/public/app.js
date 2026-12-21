@@ -241,18 +241,13 @@
     }
   }
 
-  function ensureToastContainer() {
-    let container = document.getElementById("toastContainer");
-    if (container) return container;
-
-    container = document.createElement("div");
-    container.id = "toastContainer";
-    container.className = "toast-container position-fixed bottom-0 end-0 p-3";
-    container.style.zIndex = "1080";
-    document.body.appendChild(container);
-    return container;
-  }
-
+  // What an action did, shown and announced by the design system (MOSP's
+  // notify): in one notice at the bottom of the window, in sight wherever the
+  // page is scrolled, announced without taking focus. Warnings and errors
+  // stay until the next message or until closed; others stay at least five
+  // seconds. opts.delay sets how long a message stays; opts.action
+  // ({ label, onClick }) adds a button such as Undo, and the message then
+  // keeps to opts.delay, the action's window.
   function toast(message, level = "info", opts = {}) {
     const txt = String(message ?? "").trim();
     if (!txt) return;
@@ -266,47 +261,16 @@
       return "secondary";
     })();
 
-    const container = ensureToastContainer();
-
-    const toastEl = document.createElement("div");
-    toastEl.className = `toast align-items-center text-bg-${kind} border-0`;
-    toastEl.setAttribute("role", "alert");
-    toastEl.setAttribute("aria-live", "assertive");
-    toastEl.setAttribute("aria-atomic", "true");
-
-    const delay = Number.isFinite(opts?.delay)
-      ? opts.delay
-      : kind === "danger"
-        ? 5200
-        : kind === "warning"
-          ? 4200
-          : 2800;
-
-    toastEl.innerHTML = `
-      <div class="d-flex">
-        <div class="toast-body">${escapeHtml(txt)}</div>
-        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
-      </div>
-    `;
-
-    container.appendChild(toastEl);
-
-    try {
-      const inst = bootstrap.Toast.getOrCreateInstance(toastEl, {
-        delay,
-        autohide: true,
-      });
-      toastEl.addEventListener("hidden.bs.toast", () => toastEl.remove(), {
-        once: true,
-      });
-      inst.show();
-    } catch (err) {
-      // Fallback if bootstrap isn't available for some reason.
-      toastEl.classList.add("show");
-      toastEl.style.display = "block";
-      window.setTimeout(() => toastEl.remove(), delay);
-      console.warn("Bootstrap toast unavailable:", err);
+    const notify = window.mospUi?.notify;
+    if (typeof notify !== "function") {
+      // A page without the shell (mosp-shell.js) has nowhere to show it.
+      console.warn("Message not shown, the design system is not loaded:", txt);
+      return;
     }
+    notify(txt, kind, {
+      ttl: Number.isFinite(opts?.delay) ? opts.delay : undefined,
+      action: opts?.action,
+    });
   }
 
   function updateWhoAmI() {

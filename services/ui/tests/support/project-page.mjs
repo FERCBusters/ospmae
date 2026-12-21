@@ -357,12 +357,9 @@ export async function projectPage(t, options = {}) {
     doc,
     record,
     wait: settle,
-    // Toasts shown so far, as [level, text].
-    toasts: () =>
-      [...doc.querySelectorAll(".toast")].map((toast) => [
-        [...toast.classList].find((c) => c.startsWith("text-bg-")).slice(8),
-        toast.querySelector(".toast-body").textContent,
-      ]),
+    // Messages shown so far, as [kind, text] (the design system's status
+    // dock shows the latest).
+    toasts: () => [...(page.window.mospMessages || [])],
     $: (id) => doc.getElementById(id),
     asked: () => page.requests.map(([method, path]) => `${method} ${path}`),
     async choose(id, value) {

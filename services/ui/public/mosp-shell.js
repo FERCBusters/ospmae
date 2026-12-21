@@ -7,6 +7,8 @@ import {
   THEMES,
   mountFeatureSettings,
   createPager,
+  notify,
+  toast,
 } from "/vendor/mosp-design-system/app.js";
 
 // Mount the unified navbar for legacy (non-module) pages.
@@ -29,6 +31,9 @@ window.mospUi.mountFeatureSettings = mountFeatureSettings;
 window.mospUi.clearCachedMe = clearCachedMe;
 // First, Previous, Next and Last above and below every paged list.
 window.mospUi.createPager = createPager;
+// What an action did, in sight wherever the page is scrolled (app.js's toast).
+window.mospUi.notify = notify;
+window.mospUi.toast = toast;
 
 initNavbar().catch((err) => {
   console.error("MOSP navbar init failed", err);

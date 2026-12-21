@@ -444,3 +444,39 @@ test("a toast of an unknown kind is shown plainly, and an empty one is skipped",
     ["warning", "Careful"],
   ]);
 });
+
+test("a toast says how long it stays and offers its action through the design system", async (t) => {
+  const page = await shell(t, { signIn: false });
+  const sent = [];
+  page.window.mospUi.notify = (...args) => sent.push(args);
+  const action = { label: "Undo", onClick: () => {} };
+  page.app.toast("Comment deleted.", "info", { delay: 5000, action });
+  page.app.toast("Saved", "success", { delay: "soon" });
+  page.app.toast("Failed", "error");
+  // Compared as plain values: the page's objects are from its own realm.
+  assert.deepEqual(
+    sent.map(([text, kind, options]) => [
+      text,
+      kind,
+      options.ttl,
+      options.action === action,
+    ]),
+    [
+      ["Comment deleted.", "info", 5000, true],
+      ["Saved", "success", undefined, false],
+      ["Failed", "danger", undefined, false],
+    ],
+  );
+});
+
+test("a page without the design system's shell shows no toast and does not fail", async (t) => {
+  const page = await shell(t, { signIn: false });
+  delete page.window.mospUi;
+  const warned = [];
+  page.window.console.warn = (...args) => warned.push(args.join(" "));
+  page.app.toast("Saved", "success");
+  assert.deepEqual(page.toasts(), []);
+  assert.deepEqual(warned, [
+    "Message not shown, the design system is not loaded: Saved",
+  ]);
+});

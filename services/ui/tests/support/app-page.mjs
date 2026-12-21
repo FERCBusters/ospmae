@@ -157,10 +157,10 @@ export function installBrowser(window, record, options) {
     },
   };
   // The design system's taxonomy browser (a vendored module the shell
-  // exposes as window.mospUi). The stand-in keeps what the page asked it to
+  // exposes as window.mospUi, beside its other helpers). The stand-in keeps what the page asked it to
   // show and draws one button per node the page left expanded, so a test
   // can pick and fold nodes the way the real widget reports them.
-  window.mospUi = {
+  window.mospUi = Object.assign(window.mospUi || {}, {
     renderTaxonomyPillsBrowser(view) {
       record.taxonomy = view;
       const draw = (nodes, depth) =>
@@ -201,7 +201,7 @@ export function installBrowser(window, record, options) {
     clearCachedMe() {
       record.navbarRefreshes = (record.navbarRefreshes || 0) + 1;
     },
-  };
+  });
   // The design system's pager, from the pinned package.
   installPager(window);
   // jsdom has no CSS.escape; the pages use it for identifiers in selectors.
@@ -359,12 +359,9 @@ export async function appPage(t, htmlName, scripts, options = {}) {
       page.requests
         .filter(([m, p]) => m === method && p.split("?")[0] === path)
         .map(([, , body]) => body),
-    // Toasts shown so far, as [level, text].
-    toasts: () =>
-      [...doc.querySelectorAll(".toast")].map((toast) => [
-        [...toast.classList].find((c) => c.startsWith("text-bg-")).slice(8),
-        toast.querySelector(".toast-body").textContent,
-      ]),
+    // Messages shown so far, as [kind, text] (the design system's status
+    // dock shows the latest).
+    toasts: () => [...(page.window.mospMessages || [])],
     async choose(id, value) {
       const select = typeof id === "string" ? doc.getElementById(id) : id;
       select.value = value;
